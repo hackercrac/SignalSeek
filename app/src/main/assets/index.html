@@ -1,0 +1,195 @@
+<title>SignalSeek</title>
+<meta name="claude:search" content="A phone tool that measures your network signal quality as you walk, warns when it is poor, and guides you to the strongest spot with an arrow, haptic pulses and directional sounds. Dark blue liquid glass interface. Includes a demo mode with a simulated room. Also called a signal finder or dead zone locator.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&family=Inter:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen phone app. Glass header, radar centre stage, guidance card, control dock. */
+:root{
+  --ink:#eaf3ff; --ink2:#9db8dd; --deep:#030a1d; --mid:#0a2150; --glow:#4aa3ff;
+  --good:#3ff0b0; --warn:#ffc857; --bad:#ff5d7a;
+  --f-disp:'Outfit',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--ink);font-family:var(--f-body);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:12px;display:flex;flex-direction:column;gap:12px;touch-action:manipulation}
+.bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(120% 80% at 20% 0%,#123a8a 0%,var(--mid) 35%,var(--deep) 80%);overflow:hidden}
+.blob{position:absolute;border-radius:50%;filter:blur(50px);opacity:.55;animation:drift 18s ease-in-out infinite alternate}
+.b1{width:60vmax;height:60vmax;left:-20vmax;top:10%;background:#1d5cff}
+.b2{width:45vmax;height:45vmax;right:-15vmax;top:40%;background:#00a2ff;animation-duration:24s}
+.b3{width:35vmax;height:35vmax;left:20%;bottom:-15vmax;background:#5b3dff;animation-duration:30s}
+@keyframes drift{to{transform:translate(8vmax,-6vmax) scale(1.15)}}
+.glass{position:relative;background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 55%,rgba(120,180,255,.08));
+  backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);
+  border:1px solid rgba(190,220,255,.22);border-radius:28px;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 0 -14px 28px rgba(90,160,255,.10),0 18px 48px rgba(0,8,35,.55)}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(90% 40% at 25% 0%,rgba(255,255,255,.22),transparent 70%)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;gap:12px}
+h1{margin:0;font:700 22px/1 var(--f-disp);letter-spacing:.02em}
+.sub{font-size:12px;color:var(--ink2);margin-top:4px}
+.pill{font:500 12px var(--f-body);padding:7px 12px;border-radius:99px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);white-space:nowrap;transition:.4s}
+.pill.good{color:var(--good)}.pill.warn{color:var(--warn)}.pill.bad{color:var(--bad)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.radarwrap{flex:1;min-height:0;display:grid;place-items:center;padding:10px;overflow:hidden}
+canvas{width:100%;height:100%;max-width:100%;touch-action:none;border-radius:22px}
+.hud{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:center;pointer-events:none}
+.score{font:300 54px/1 var(--f-disp);text-shadow:0 0 28px currentColor;transition:color .5s}
+.score small{font-size:16px;color:var(--ink2);margin-left:4px;text-shadow:none}
+.guide{padding:14px 18px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.guide b{font:500 17px var(--f-disp)}
+.guide span{font-size:13px;color:var(--ink2)}
+.dist{font:500 26px var(--f-disp);grid-row:1/3;grid-column:2;text-align:right}
+.dist small{display:block;font:400 11px var(--f-body);color:var(--ink2)}
+.dock{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px}
+button{font:500 12px var(--f-body);color:var(--ink);background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);
+  border-radius:18px;padding:12px 4px;cursor:pointer;transition:transform .2s,background .3s;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+button:active{transform:scale(.94)}
+button.on{background:linear-gradient(160deg,rgba(74,163,255,.55),rgba(74,163,255,.18));border-color:rgba(150,205,255,.6)}
+button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));transform:translate(-50%,-140%);padding:12px 18px;border-radius:22px;
+  background:linear-gradient(145deg,rgba(255,93,122,.55),rgba(120,20,50,.4));backdrop-filter:blur(20px);border:1px solid rgba(255,160,180,.5);
+  font:500 14px var(--f-body);transition:transform .6s cubic-bezier(.2,1.2,.3,1);z-index:5;max-width:90vw;text-align:center}
+.toast.show{transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.blob{animation:none}}
+</style>
+<div class="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+<div class="toast" id="toast" role="alert"></div>
+<header class="glass">
+  <div><h1>SignalSeek</h1><div class="sub" id="mode">Demo room: drag the map to walk</div></div>
+  <div class="pill" id="pill">Ready</div>
+</header>
+<main>
+  <section class="glass radarwrap"><div class="hud"><div class="score" id="score" style="color:var(--ink2)">--<small>/100</small></div></div><canvas id="cv"></canvas></section>
+  <section class="glass guide"><b id="gTitle">Tap Start to begin scanning</b><span id="gSub">Walk slowly. The app samples your signal every second.</span><div class="dist"><span id="gDist" style="color:var(--ink)">--</span><small>metres</small></div></section>
+  <nav class="glass dock">
+    <button id="bStart">Start</button><button id="bLive">Live sensors</button><button id="bSnd" class="on">Sound</button><button id="bHap" class="on">Haptics</button>
+  </nav>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), cv=$('cv'), g=cv.getContext('2d');
+const S={run:false,live:false,sound:true,haptic:true,x:0,y:0,h:0,hT:0,samples:[],score:null,low:0,alerted:false,target:null,arrived:false,lastStep:0,demoVel:{x:0,y:0}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), rad=d=>d*Math.PI/180;
+const wrap=a=>((a+540)%360)-180;
+/* ---------- audio + haptics ---------- */
+let ac=null;
+function audio(){ if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}} if(ac&&ac.state==='suspended')ac.resume(); return ac }
+function tone(f,d=.12,type='sine',v=.18,pan=0,when=0){
+  if(!S.sound)return; const a=audio(); if(!a)return; const t=a.currentTime+when;
+  const o=a.createOscillator(),gn=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;
+  o.type=type;o.frequency.setValueAtTime(f,t);gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(v,t+.01);gn.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(gn); if(p){p.pan.value=clamp(pan,-1,1);gn.connect(p);p.connect(a.destination)}else gn.connect(a.destination);o.start(t);o.stop(t+d+.05);
+}
+const buzz=p=>{ if(!S.haptic)return; try{ if(window.Native&&Native.vibrate)Native.vibrate([].concat(p).join(',')); else if(navigator.vibrate)navigator.vibrate(p) }catch(e){} };
+const sfx={
+  alert(){tone(660,.2,'triangle',.22);tone(440,.28,'triangle',.22,0,.2);tone(300,.4,'triangle',.22,0,.45);buzz([350,120,350,120,350])},
+  found(){[523,659,784,1046].forEach((f,i)=>tone(f,.35,'sine',.2,0,i*.12));buzz([80,60,80,60,300])},
+  tick(close,pan){tone(500+close*700,.07,'sine',.2,pan);buzz(Math.round(15+close*35))},
+  off(pan){tone(180,.18,'square',.08,pan);buzz([40,50,40])},
+  scan(){tone(880,.05,'sine',.05)}
+};
+/* ---------- signal measurement ---------- */
+const DEMO_PEAKS=[[14,-9,9,95],[-11,12,7,72],[0,0,10,18]];
+function demoSignal(x,y){ let s=22; for(const [px,py,r,a] of DEMO_PEAKS.slice(0,2)){const d=Math.hypot(x-px,y-py);s=Math.max(s,a*Math.exp(-(d*d)/(2*r*r)))} if(Math.hypot(x,y)<5)s=Math.min(s,18); return clamp(s+(Math.random()-.5)*5,0,100) }
+async function liveSignal(){
+  if(window.Native){try{const v=Number(Native.signal());if(v>=0)return v}catch(e){}}
+  const c=navigator.connection||{}, t0=performance.now(); let rtt=null;
+  try{ const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),3000);
+    await fetch('https://www.gstatic.com/generate_204?t='+Date.now(),{mode:'no-cors',cache:'no-store',signal:ctl.signal}); clearTimeout(to); rtt=performance.now()-t0 }catch(e){}
+  if(rtt===null) return 0;
+  let s=100-(rtt-40)/6.5; const cap={'slow-2g':15,'2g':30,'3g':55}[c.effectiveType]; if(cap)s=Math.min(s,cap);
+  if(c.downlink!==undefined&&c.downlink<1)s=Math.min(s,45); return clamp(s,0,100);
+}
+/* ---------- sensors ---------- */
+function startSensors(){
+  const go=()=>{
+    window.addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null)S.hT=(360-e.alpha)%360},true);
+    window.addEventListener('deviceorientation',e=>{ if(e.webkitCompassHeading!=null)S.hT=e.webkitCompassHeading; else if(e.absolute&&e.alpha!=null)S.hT=(360-e.alpha)%360 },true);
+    let lp=9.8,prev=0,up=false;
+    window.addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity; if(!a)return;
+      const m=Math.hypot(a.x||0,a.y||0,a.z||0); lp=lp*.8+m*.2; const now=performance.now();
+      if(lp>prev)up=true; else if(up&&prev>10.6&&now-S.lastStep>380){S.lastStep=now;S.x+=.7*Math.sin(rad(S.h));S.y+=.7*Math.cos(rad(S.h))} if(lp<prev)up=false; prev=lp;
+    },true);
+    S.live=true;$('bLive').classList.add('on');$('mode').textContent='Live: sensors and network pings';
+  };
+  const reqs=[window.DeviceMotionEvent,window.DeviceOrientationEvent].filter(E=>E&&E.requestPermission);
+  if(reqs.length) Promise.all(reqs.map(E=>E.requestPermission())).then(r=>{if(r.every(v=>v==='granted'))go();else toast('Motion access was denied. Staying in demo mode.')}).catch(()=>toast('Motion sensors unavailable here. Staying in demo mode.'));
+  else if('ondeviceorientation' in window) go(); else toast('This device has no motion sensors. Staying in demo mode.');
+}
+/* ---------- logic ---------- */
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3200)}
+const col=s=>s>=60?'var(--good)':s>=35?'var(--warn)':'var(--bad)';
+function smooth(p){let a=0,n=0;for(const q of S.samples){if(Math.hypot(q.x-p.x,q.y-p.y)<4){a+=q.s;n++}}return n?a/n:p.s}
+function pickTarget(){
+  let best=null,bs=-1; for(const q of S.samples){const v=smooth(q); if(v>bs){bs=v;best={x:q.x,y:q.y,s:v}}}
+  const cur=S.score??0; return best&&best.s>cur+12&&best.s>=40?best:null;
+}
+async function sampleTick(){
+  if(!S.run)return;
+  const s=S.live?await liveSignal():demoSignal(S.x,S.y);
+  S.score=S.score==null?s:S.score*.4+s*.6; S.samples.push({x:S.x,y:S.y,s:S.score}); if(S.samples.length>400)S.samples.shift();
+  $('score').innerHTML=Math.round(S.score)+'<small>/100</small>';$('score').style.color=col(S.score);
+  const pill=$('pill');
+  if(S.score<35){ S.low++; pill.textContent='Poor signal';pill.className='pill bad';
+    if(S.low>=2&&!S.alerted){S.alerted=true;S.arrived=false;sfx.alert();toast('Poor signal here. Finding a better spot.')} }
+  else { S.low=0; pill.textContent=S.score>=60?'Strong signal':'Fair signal';pill.className='pill '+(S.score>=60?'good':'warn'); if(S.score>=60&&S.alerted&&!S.arrived){S.arrived=true;S.alerted=false;sfx.found();toast('You are in a strong signal spot.')} }
+  const needHelp=S.score<60;
+  S.target=needHelp?pickTarget():null;
+  const T=S.target,gt=$('gTitle'),gs=$('gSub'),gd=$('gDist');
+  if(T){const d=Math.hypot(T.x-S.x,T.y-S.y); gd.textContent=d.toFixed(1); gt.textContent='Head to the marked spot'; gs.textContent='Follow the arrow. Pulses speed up as you get closer.'}
+  else if(needHelp){gt.textContent='Scanning around you';gs.textContent='Walk in a slow circle. I map signal as you move.';gd.textContent='--';sfx.scan()}
+  else {gt.textContent='You are in a good spot';gs.textContent='Signal is stable here.';gd.textContent='0'}
+  setTimeout(sampleTick,S.live?400:900);
+}
+function guideTick(){
+  if(S.run&&S.target){ const dx=S.target.x-S.x,dy=S.target.y-S.y,d=Math.hypot(dx,dy);
+    const rel=wrap(Math.atan2(dx,dy)*180/Math.PI-S.h),pan=Math.sin(rad(rel));
+    if(d>2){ if(Math.abs(rel)<35||!S.live) sfx.tick(clamp(1-d/20,0,1),pan); else sfx.off(pan);
+      setTimeout(guideTick,Math.abs(rel)<35||!S.live?clamp(150+d*45,170,1100):1300); return }
+  }
+  setTimeout(guideTick,500);
+}
+/* ---------- render ---------- */
+let W=0,H=0,dpr=1;
+function size(){const r=cv.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)}
+new ResizeObserver(size).observe(cv);
+function draw(t){
+  S.h=(S.h+wrap(S.hT-S.h)*.12+360)%360;
+  const sc=Math.min(W,H)/2/26, cx=W/2, cy=H*.58; g.clearRect(0,0,W,H);
+  const P=(wx,wy)=>{const dx=wx-S.x,dy=wy-S.y,h=rad(S.h);return[cx+(dx*Math.cos(h)-dy*Math.sin(h))*sc,cy-(dx*Math.sin(h)+dy*Math.cos(h))*sc]};
+  g.strokeStyle='rgba(150,200,255,.18)';g.lineWidth=1;
+  for(let r=5;r<=25;r+=10){g.beginPath();g.arc(cx,cy,r*sc,0,7);g.stroke()}
+  const sw=(t/20)%360; const gr=g.createConicGradient?g.createConicGradient(rad(sw),cx,cy):null;
+  if(gr){gr.addColorStop(0,'rgba(74,163,255,.28)');gr.addColorStop(.12,'rgba(74,163,255,0)');gr.addColorStop(1,'rgba(74,163,255,0)');g.fillStyle=gr;g.beginPath();g.arc(cx,cy,25*sc,0,7);g.fill()}
+  for(const q of S.samples){const[px,py]=P(q.x,q.y);const c=q.s>=60?'63,240,176':q.s>=35?'255,200,87':'255,93,122';
+    const rg=g.createRadialGradient(px,py,0,px,py,2.6*sc);rg.addColorStop(0,`rgba(${c},.55)`);rg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=rg;g.beginPath();g.arc(px,py,2.6*sc,0,7);g.fill()}
+  if(S.target){const[px,py]=P(S.target.x,S.target.y),pr=1+.15*Math.sin(t/180);
+    g.strokeStyle='#3ff0b0';g.lineWidth=2.5;g.shadowColor='#3ff0b0';g.shadowBlur=18;g.beginPath();g.arc(px,py,1.6*sc*pr,0,7);g.stroke();g.shadowBlur=0;
+    const a=Math.atan2(px-cx,cy-py); g.save();g.translate(cx,cy);g.rotate(a);g.fillStyle='rgba(63,240,176,.9)';g.shadowColor='#3ff0b0';g.shadowBlur=20;
+    g.beginPath();g.moveTo(0,-62);g.lineTo(15,-36);g.lineTo(0,-44);g.lineTo(-15,-36);g.closePath();g.fill();g.restore();g.shadowBlur=0}
+  g.fillStyle='#fff';g.shadowColor='#4aa3ff';g.shadowBlur=22;g.beginPath();g.arc(cx,cy,7,0,7);g.fill();g.shadowBlur=0;
+  g.fillStyle='rgba(255,255,255,.5)';g.font='11px Inter,sans-serif';g.textAlign='center';g.fillText(S.live?'Facing up':'North up, drag to walk',cx,H-8);
+  requestAnimationFrame(draw);
+}
+/* demo walking: drag on the map */
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag||S.live)return;const r=cv.getBoundingClientRect();
+  S.demoVel.x=clamp((e.clientX-(r.left+r.width/2))/(r.width/2),-1,1);S.demoVel.y=clamp(-(e.clientY-(r.top+r.height*.58))/(r.height/2),-1,1)});
+const stop=()=>{drag=null;S.demoVel={x:0,y:0}};cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',stop);
+let lt=0;(function mv(t){const dt=Math.min((t-lt)/1000,.1);lt=t;if(drag&&!S.live&&S.run){S.x+=S.demoVel.x*5*dt;S.y+=S.demoVel.y*5*dt}requestAnimationFrame(mv)})(0);
+/* controls */
+$('bStart').onclick=()=>{ audio(); S.run=!S.run; $('bStart').textContent=S.run?'Stop':'Start'; $('bStart').classList.toggle('on',S.run);
+  if(S.run){S.samples=[];S.score=null;S.alerted=false;S.low=0;$('gTitle').textContent='Scanning around you';sampleTick();if(!S.guiding){S.guiding=true;guideTick()}}
+  else{$('pill').textContent='Paused';$('pill').className='pill'} };
+$('bLive').onclick=()=>{audio();if(S.live)return;startSensors()};
+$('bSnd').onclick=e=>{S.sound=!S.sound;e.currentTarget.classList.toggle('on',S.sound);if(S.sound){audio();tone(700,.1)}};
+$('bHap').onclick=e=>{S.haptic=!S.haptic;e.currentTarget.classList.toggle('on',S.haptic);if(S.haptic)buzz(60)};
+size();requestAnimationFrame(draw);
+if(window.Native){startSensors();}
+})();
+</script>
+                                                      
